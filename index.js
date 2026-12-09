@@ -6,10 +6,15 @@ import { acceptWebSocket } from './src/websocket.js'
 
 const MAX_FRAME = 65536
 const STATS_MINUTES = 10
+const SWEEP_SECONDS = 15
 
 export function createServer ({ lobby = new Lobby() } = {}) {
   const server = http.createServer((req, res) => {
-    const url = new URL(req.url, 'http://localhost')
+    const url = parseUrl(req.url)
+    if (url === null) {
+      res.writeHead(400, { connection: 'close' })
+      return res.end()
+    }
     if (req.method === 'GET' && url.pathname === '/health') {
       return reply(res, 200, { ok: true, ...lobby.stats() })
     }
@@ -23,7 +28,7 @@ export function createServer ({ lobby = new Lobby() } = {}) {
     reply(res, 404, { ok: false })
   })
   server.on('upgrade', (req, socket, head) => {
-    if (new URL(req.url, 'http://localhost').pathname !== '/ws') {
+    if (parseUrl(req.url)?.pathname !== '/ws') {
       socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n')
       return
     }
@@ -31,6 +36,14 @@ export function createServer ({ lobby = new Lobby() } = {}) {
     if (connection !== null) lobby.attach(connection)
   })
   return server
+}
+
+function parseUrl (text) {
+  try {
+    return new URL(text, 'http://localhost')
+  } catch {
+    return null
+  }
 }
 
 function reply (res, status, body) {
@@ -44,4 +57,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   createServer({ lobby }).listen(port, () => console.log(`Servidor de salas na porta ${port}.`))
   // Só contagens: nada de IPs, nomes ou códigos.
   setInterval(() => console.log('Estado:', JSON.stringify(lobby.stats())), STATS_MINUTES * 60_000).unref()
+  setInterval(() => lobby.sweep(), SWEEP_SECONDS * 1000).unref()
+  // Última defesa: um erro inesperado não derruba as salas de todo mundo. Só o tipo vai para o
+  // registro, para não gravar nada que o jogador mandou.
+  process.on('uncaughtException', (error) => console.error('Erro inesperado:', error?.name ?? 'desconhecido'))
 }

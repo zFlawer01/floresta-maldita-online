@@ -35,8 +35,9 @@ roteador.
 ## Privacidade
 
 - O servidor de salas não grava nada em disco. Os registros só têm contagens.
-- Na conexão direta, quem está na mesma sala vê o seu endereço IP. Jogue só com quem você
-  conhece.
+- Quem está na mesma sala pode ver o seu endereço IP: a conexão direta precisa dele, e ele é
+  trocado antes de o jogo saber se ela vai dar certo. Numa sala pública isso inclui
+  desconhecidos. Para jogar com amigos, prefira a sala privada.
 - Se a conexão direta falhar, a partida passa pelo servidor, que repassa os pacotes sem
   guardar nada.
 

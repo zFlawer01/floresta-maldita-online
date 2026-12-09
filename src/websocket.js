@@ -7,6 +7,7 @@ const GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11'
 const OPCODE = Object.freeze({ CONTINUATION: 0, TEXT: 1, BINARY: 2, CLOSE: 8, PING: 9, PONG: 10 })
 const CLOSE_PROTOCOL = 1002
 const CLOSE_TOO_BIG = 1009
+const CLOSE_TIMEOUT_MS = 5000
 
 /** Aceita o pedido de upgrade. Devolve a conexão, ou null se o pedido não for um WebSocket válido. */
 export function acceptWebSocket (req, socket, head, { maxPayload = 65536 } = {}) {
@@ -52,6 +53,11 @@ export class WsConnection extends EventEmitter {
     this.#write(OPCODE.BINARY, data)
   }
 
+  /** Bytes ainda na fila de saída do socket. */
+  get bufferedBytes () {
+    return this.socket.writableLength
+  }
+
   close (code = 1000) {
     if (this.isClosing || this.isClosed) return
     const payload = Buffer.alloc(2)
@@ -59,6 +65,8 @@ export class WsConnection extends EventEmitter {
     this.#write(OPCODE.CLOSE, payload)
     this.isClosing = true
     this.socket.end()
+    // Do outro lado pode não haver ninguém para fechar: depois do prazo, o socket é destruído.
+    setTimeout(() => this.socket.destroy(), CLOSE_TIMEOUT_MS).unref()
   }
 
   receive (chunk) {

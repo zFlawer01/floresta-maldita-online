@@ -289,3 +289,50 @@ test('mensagem inválida recebe error bad e ping recebe pong', () => {
   send(conn, { t: 'ping' })
   assert.deepEqual(conn.last('pong'), { t: 'pong' })
 })
+
+test('v que não é texto não derruba o servidor: list responde sem salas', () => {
+  const { connect } = setup()
+  const conn = connect()
+  assert.doesNotThrow(() => send(conn, { t: 'list', v: { toString: 1 } }))
+  assert.deepEqual(conn.last('rooms'), { t: 'rooms', rooms: [] })
+})
+
+test('conexão calada por mais de 60 s é fechada; o Host recebe gone', () => {
+  const { lobby, host, join, tick } = setup()
+  const owner = host()
+  const client = join({ code: owner.last('room').code })
+  const peer = client.last('joined').peer
+  tick(40_000)
+  send(owner, { t: 'ping' })
+  tick(21_000)
+  lobby.sweep()
+  assert.notEqual(client.closed, null)
+  assert.equal(owner.closed, null)
+  assert.deepEqual(owner.last('gone'), { t: 'gone', peer })
+})
+
+test('repasse: o orçamento total vale para cada quadro, não só ao pedir', () => {
+  const { host, join } = setup({ relayBudgetBytes: 1000 })
+  const owner = host()
+  const client = join({ code: owner.last('room').code })
+  send(owner, { t: 'relay', peer: client.last('joined').peer })
+  client.emit('binary', relayFrame(1, 0, 2, 2000))
+  client.emit('binary', relayFrame(1, 0, 2, 10))
+  assert.equal(owner.binaries.length, 1)
+})
+
+test('repasse: destino com fila cheia perde os quadros não confiáveis e, muito cheia, é fechado', () => {
+  const { host, join } = setup()
+  const owner = host()
+  const client = join({ code: owner.last('room').code })
+  send(owner, { t: 'relay', peer: client.last('joined').peer })
+  owner.bufferedBytes = 300_000
+  client.emit('binary', relayFrame(1, 1, 1, 100))
+  assert.equal(owner.binaries.length, 0)
+  client.emit('binary', relayFrame(1, 0, 2, 100))
+  assert.equal(owner.binaries.length, 1)
+  owner.bufferedBytes = 5_000_000
+  client.emit('binary', relayFrame(1, 0, 2, 100))
+  assert.equal(owner.binaries.length, 1)
+  assert.notEqual(owner.closed, null)
+})

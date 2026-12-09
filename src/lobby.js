@@ -16,6 +16,11 @@ export const DEFAULT_LIMITS = Object.freeze({
   maxListed: 50,
   // Depois de expulsar: tempo para o aviso chegar antes de a conexão fechar.
   kickCloseMs: 1000,
+  // Sem mensagem por este tempo (o jogo manda ping a cada 20 s), a conexão caiu sem avisar.
+  idleMs: 60_000,
+  // Fila de saída do destino do repasse: acima de slow perde o não confiável; acima de max, fecha.
+  slowBufferedBytes: 256 * 1024,
+  maxBufferedBytes: 4 * 1024 ** 2,
 })
 
 const HOST_PEER = 1
@@ -45,16 +50,19 @@ export class Lobby {
     this.joins = new Map() // ip -> horários das tentativas de entrar
     this.connections = 0
     this.relayBytes = 0
+    this.clients = new Set()
   }
 
   /** Começa a atender uma conexão: `ip`, `sendText`, `sendBinary`, `close` e eventos `text`, `binary`, `close`. */
   attach (conn) {
-    const client = { conn, room: null, peer: 0 }
+    const client = { conn, room: null, peer: 0, lastSeen: this.now() }
     this.connections++
+    this.clients.add(client)
     conn.on('text', (text) => this.#onText(client, text))
     conn.on('binary', (data) => this.#onBinary(client, data))
     conn.on('close', () => {
       this.connections--
+      this.clients.delete(client)
       this.#leave(client)
     })
   }
@@ -70,11 +78,23 @@ export class Lobby {
     return found.reverse().slice(0, this.limits.maxListed)
   }
 
+  /** Fecha quem ficou calado além de `idleMs`: tira da sala na hora, como no Expulsar. */
+  sweep () {
+    const now = this.now()
+    for (const client of this.clients) {
+      if (now - client.lastSeen > this.limits.idleMs) {
+        this.#leave(client)
+        client.conn.close(1001)
+      }
+    }
+  }
+
   stats () {
     return { rooms: this.rooms.size, connections: this.connections, relayBytes: this.relayBytes }
   }
 
   #onText (client, text) {
+    client.lastSeen = this.now()
     let message = null
     if (typeof text === 'string' && text.length <= this.limits.maxText) {
       try {
@@ -87,11 +107,20 @@ export class Lobby {
       this.#error(client, 'bad')
       return
     }
+    try {
+      this.#dispatch(client, message)
+    } catch {
+      // Mensagem com formato inesperado: responde e segue; o servidor não pode cair por ela.
+      this.#error(client, 'bad')
+    }
+  }
+
+  #dispatch (client, message) {
     switch (message.t) {
       case 'ping': return this.#send(client, { t: 'pong' })
       case 'host': return this.#host(client, message)
       case 'join': return this.#join(client, message)
-      case 'list': return this.#send(client, { t: 'rooms', rooms: this.listPublic(String(message.v)) })
+      case 'list': return this.#send(client, { t: 'rooms', rooms: this.listPublic(typeof message.v === 'string' ? message.v : '') })
       case 'signal': return this.#signal(client, message)
       case 'relay': return this.#relay(client, message)
       case 'update': return this.#update(client, message)
@@ -165,12 +194,21 @@ export class Lobby {
   }
 
   #onBinary (client, data) {
+    client.lastSeen = this.now()
     const room = client.room
     if (room === null || data.length < RELAY_HEADER || data.length > this.limits.maxRelayFrame) return
     const to = client.peer === HOST_PEER ? data.readUInt32LE(0) : HOST_PEER
     const target = this.#partner(client, to)
     const relayedPeer = client.peer === HOST_PEER ? to : client.peer
     if (target === null || !room.relayed.has(relayedPeer)) return
+    if (this.relayBytes >= this.limits.relayBudgetBytes) return
+    const buffered = target.conn.bufferedBytes ?? 0
+    if (buffered > this.limits.maxBufferedBytes) {
+      this.#leave(target)
+      target.conn.close(1008)
+      return
+    }
+    if (data[5] !== RELIABLE && buffered > this.limits.slowBufferedBytes) return
     const now = this.now()
     if (now - room.window.start >= SECOND_MS) room.window = { start: now, bytes: 0 }
     if (data[5] !== RELIABLE && room.window.bytes + data.length > this.limits.relayBytesPerSecond) return

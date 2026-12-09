@@ -129,3 +129,16 @@ test('caminho desconhecido dá 404', async (t) => {
   t.after(() => server.close())
   assert.equal((await fetch(`${base}/nada`)).status, 404)
 })
+
+test('URL inválida na linha HTTP não derruba o servidor', async (t) => {
+  const { server, port, base } = await start()
+  t.after(() => server.close())
+  for (const extra of ['', 'Upgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n']) {
+    const socket = net.connect(port, '127.0.0.1')
+    await once(socket, 'connect')
+    socket.on('data', () => {})
+    socket.write(`GET http://[ HTTP/1.1\r\nHost: x\r\n${extra}\r\n`)
+    await once(socket, 'close')
+  }
+  assert.equal((await fetch(`${base}/health`)).status, 200)
+})
