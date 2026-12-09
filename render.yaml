@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: floresta-maldita-online
+    runtime: node
+    plan: free
+    region: virginia
+    buildCommand: npm install
+    startCommand: node index.js
+    healthCheckPath: /health
+    autoDeploy: true

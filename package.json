@@ -1,0 +1,16 @@
+{
+  "name": "floresta-maldita-online",
+  "version": "0.9.1",
+  "private": true,
+  "description": "Servidor de salas do Floresta Maldita: lista salas, encaminha a sinalização WebRTC e repassa pacotes quando a conexão direta falha.",
+  "type": "module",
+  "main": "index.js",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node index.js",
+    "test": "node --test"
+  },
+  "license": "MIT"
+}
