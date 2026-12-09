@@ -219,6 +219,22 @@ test('kick fecha o cliente e o mesmo IP recebe error kicked ao voltar', () => {
   assert.equal(join({ code }, '10.0.0.7').last('error').code, 'kicked')
 })
 
+test('drop tira o cliente da sala, avisa closed e não bane', () => {
+  const { lobby, host, join } = setup()
+  const owner = host({ public: true })
+  const { code, id } = owner.last('room')
+  const client = join({ code }, '10.0.0.7')
+  const peer = client.last('joined').peer
+  send(owner, { t: 'relay', peer })
+  send(owner, { t: 'drop', peer })
+  assert.deepEqual(client.last('closed'), { t: 'closed' })
+  assert.equal(client.closed, null)
+  assert.equal(lobby.listPublic(V)[0].players, 1)
+  client.emit('binary', relayFrame(1, 0, 2, 10))
+  assert.equal(owner.binaries.length, 0)
+  assert.ok(join({ id }, '10.0.0.7').last('joined'))
+})
+
 test('Host sai: clientes recebem closed e a sala some; cliente sai: Host recebe gone', () => {
   const { lobby, host, join } = setup()
   const owner = host({ public: true })

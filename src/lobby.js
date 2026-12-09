@@ -89,6 +89,7 @@ export class Lobby {
       case 'relay': return this.#relay(client, message)
       case 'update': return this.#update(client, message)
       case 'kick': return this.#kick(client, message)
+      case 'drop': return this.#drop(client, message)
       default: return this.#error(client, 'bad')
     }
   }
@@ -185,6 +186,18 @@ export class Lobby {
     room.banned.add(target.conn.ip)
     this.#error(target, 'kicked')
     target.conn.close(1000)
+  }
+
+  // O Host desligou um jogador sem bani-lo: ele sai da sala e do repasse.
+  #drop (client, message) {
+    const room = client.room
+    if (room === null || client.peer !== HOST_PEER) return
+    const target = room.clients.get(message.peer)
+    if (target === undefined) return
+    room.clients.delete(target.peer)
+    room.relayed.delete(target.peer)
+    target.room = null
+    this.#send(target, { t: 'closed' })
   }
 
   #leave (client) {
