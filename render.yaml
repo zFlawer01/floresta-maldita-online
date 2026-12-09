@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: floresta-maldita-online
+    name: floresta-maldita-salas-q7m4
     runtime: node
     plan: free
     region: virginia
