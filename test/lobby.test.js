@@ -38,8 +38,10 @@ function relayFrame (peer, channel, mode, size) {
 function setup (options = {}) {
   let clock = 1_000_000
   let seed = 17
+  const later = []
   const lobby = new Lobby({
     now: () => clock,
+    schedule: (callback, ms) => later.push({ callback, ms }),
     randomInt: (min, max) => {
       seed = (seed * 1103515245 + 12345) % 2147483648
       return min + (seed % (max - min))
@@ -61,7 +63,8 @@ function setup (options = {}) {
     send(conn, { t: 'join', v: version, ...target })
     return conn
   }
-  return { lobby, connect, host, join, tick: (ms) => { clock += ms } }
+  const runLater = () => later.splice(0).forEach(({ callback }) => callback())
+  return { lobby, connect, host, join, runLater, tick: (ms) => { clock += ms } }
 }
 
 test('host cria sala privada com código de 6 letras do alfabeto e não lista', () => {
@@ -206,16 +209,21 @@ test('21ª tentativa de join no mesmo minuto e IP recebe error rate', () => {
   assert.equal(join({ code: 'ZZZZZZ' }, '10.0.0.5').last('error').code, 'no_room')
 })
 
-test('kick fecha o cliente e o mesmo IP recebe error kicked ao voltar', () => {
-  const { host, join } = setup()
+// O jogo lê o aviso só com a conexão aberta: fechar junto com ele faria o aviso se perder.
+test('kick avisa, tira da sala na hora e só fecha depois; o mesmo IP recebe error kicked ao voltar', () => {
+  const { host, join, runLater } = setup()
   const owner = host()
   const { code } = owner.last('room')
   const client = join({ code }, '10.0.0.7')
   const peer = client.last('joined').peer
   send(owner, { t: 'kick', peer })
   assert.equal(client.last('error').code, 'kicked')
-  assert.notEqual(client.closed, null)
+  assert.equal(client.closed, null)
   assert.deepEqual(owner.last('gone'), { t: 'gone', peer })
+  client.emit('binary', relayFrame(1, 0, 2, 10))
+  assert.equal(owner.binaries.length, 0)
+  runLater()
+  assert.notEqual(client.closed, null)
   assert.equal(join({ code }, '10.0.0.7').last('error').code, 'kicked')
 })
 

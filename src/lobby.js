@@ -14,6 +14,8 @@ export const DEFAULT_LIMITS = Object.freeze({
   relayBudgetBytes: 3 * 1024 ** 3,
   nameMax: 24,
   maxListed: 50,
+  // Depois de expulsar: tempo para o aviso chegar antes de a conexão fechar.
+  kickCloseMs: 1000,
 })
 
 const HOST_PEER = 1
@@ -28,10 +30,15 @@ const DEFAULT_NAME = 'Sala'
 // Letras, marcas, números, pontuação e espaços. Sem controle nem emoji, que a fonte do jogo não tem.
 const NAME_CHARACTER = /[\p{L}\p{M}\p{N}\p{P}\p{Zs}]/u
 
+function later (callback, ms) {
+  setTimeout(callback, ms).unref()
+}
+
 export class Lobby {
-  constructor ({ now = Date.now, randomInt = cryptoRandomInt, limits = DEFAULT_LIMITS } = {}) {
+  constructor ({ now = Date.now, randomInt = cryptoRandomInt, limits = DEFAULT_LIMITS, schedule = later } = {}) {
     this.now = now
     this.randomInt = randomInt
+    this.schedule = schedule
     this.limits = { ...DEFAULT_LIMITS, ...limits }
     this.rooms = new Map() // código -> sala
     this.roomsById = new Map()
@@ -185,7 +192,9 @@ export class Lobby {
     if (target === undefined) return
     room.banned.add(target.conn.ip)
     this.#error(target, 'kicked')
-    target.conn.close(1000)
+    // Sai da sala e do repasse agora; a conexão fecha depois, para o aviso chegar antes.
+    this.#leave(target)
+    this.schedule(() => target.conn.close(1000), this.limits.kickCloseMs)
   }
 
   // O Host desligou um jogador sem bani-lo: ele sai da sala e do repasse.
