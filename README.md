@@ -5,11 +5,13 @@ partida online. O jogo pronto para Windows fica na página de Releases.
 
 ## Baixar e jogar
 
-1. Baixe [FlorestaMaldita-windows.zip](https://github.com/zFlawer01/floresta-maldita-online/releases/download/v0.9.3-rc.4/FlorestaMaldita-windows.zip), da prévia v0.9.3-rc.4.
+1. Baixe [FlorestaMaldita-windows.zip](https://github.com/zFlawer01/floresta-maldita-online/releases/download/v0.9.3-rc.5/FlorestaMaldita-windows.zip), da prévia v0.9.3-rc.5.
 2. Extraia o zip numa pasta sua, por exemplo em Documentos. Não abra o jogo de dentro do zip.
 3. Abra `FlorestaMaldita.exe` na pasta extraída.
 4. Se o Windows mostrar "O Windows protegeu o computador", clique em **Mais informações** e
    depois em **Executar assim mesmo**. O aviso aparece porque o jogo não tem assinatura paga.
+
+Para usar **AMD FSR 3.1** em um PC compatível, abra **Floresta Maldita - DirectX 12.cmd** na pasta extraída. Em **Configurações → Vídeo → Ampliação do 3D**, escolha o filtro e o nível. No modo Compatibilidade, use **Escala simples**. O **F3** mostra o filtro em uso.
 
 Todos na sala precisam da mesma versão do jogo. Quando sair uma versão nova, baixe de novo.
 
